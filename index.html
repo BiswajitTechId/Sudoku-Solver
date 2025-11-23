@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Sudoku Solver</title>
+
+<style>
+    /* Animated diagonal gradient background */
+    body {
+        font-family: Arial, sans-serif;
+        margin: 0;
+        min-height: 100vh;
+
+        background: linear-gradient(135deg,
+            rgb(244, 28, 136),
+            rgb(87, 239, 32),
+            rgb(206, 13, 209),
+            rgb(32, 50, 244),
+            rgb(228, 67, 228),
+            rgb(219, 148, 5)
+        );
+        background-size: 400% 400%;
+        animation: gradientFlow 12s ease infinite;
+
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding-top: 30px;
+    }
+
+    @keyframes gradientFlow {
+        0%   { background-position: 0% 0%; }
+        25%  { background-position: 100% 0%; }
+        50%  { background-position: 100% 100%; }
+        75%  { background-position: 0% 100%; }
+        100% { background-position: 0% 0%; }
+    }
+
+    h1 {
+        margin-bottom: 20px;
+        color: #000;
+    }
+
+    /* Sudoku grid */
+    .grid {
+        display: grid;
+        grid-template-columns: repeat(6, 50px);
+        grid-template-rows: repeat(6, 50px);
+        border: 1px solid #f50202;
+        background: white;
+    }
+
+    .cell {
+        width: 50px;
+        height: 50px;
+        text-align: center;
+        font-size: 22px;
+        cursor: pointer;
+        border: 1px solid #ccc;
+    }
+
+    .selected {
+        background: rgb(6, 185, 208);
+    }
+
+    /* Medium block borders */
+    .block-top    { border-top: 3px solid #000 !important; }
+    .block-left   { border-left: 3px solid #000 !important; }
+    .block-right  { border-right: 3px solid #000 !important; }
+    .block-bottom { border-bottom: 3px solid #000 !important; }
+
+    /* Number pad */
+    .number-pad {
+        margin-top: 20px;
+        display: flex;
+        gap: 10px;
+    }
+
+    .num-btn {
+        background: #333;
+        color: white;
+        width: 50px;
+        padding: 10px;
+        font-size: 18px;
+        border-radius: 5px;
+        cursor: pointer;
+        border: none;
+    }
+
+    #removeBtn {
+        width: fit-content;
+        background: #ff9900;
+    }
+
+    /* Buttons under number pad */
+    .actions {
+        margin-top: 15px;
+        display: flex;
+        gap: 25px;
+    }
+
+    button {
+        padding: 10px 25px;
+        font-size: 18px;
+        cursor: pointer;
+        border-radius: 5px;
+        border: none;
+    }
+
+    #solveBtn {
+        background: #0080ff;
+        color: white;
+        transition: 0.3s;
+    }
+    #solveBtn:hover {
+        background: #0059b3;
+    }
+
+    #resetBtn {
+        background: #e60000;
+        color: white;
+    }
+    .page-footer {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    text-align: center;
+    padding: 10px 0;
+    background: rgba(0, 0, 0, 0.4);
+    color: white;
+    font-size: 14px;
+    backdrop-filter: blur(4px);
+    }
+
+</style>
+</head>
+<body>
+
+<h1>6×6 Sudoku Solver</h1>
+
+<!-- Sudoku Grid -->
+<div class="grid" id="grid"></div>
+
+<!-- Number Pad -->
+<div class="number-pad">
+    <button class="num-btn" onclick="setNumber(1)">1</button>
+    <button class="num-btn" onclick="setNumber(2)">2</button>
+    <button class="num-btn" onclick="setNumber(3)">3</button>
+    <button class="num-btn" onclick="setNumber(4)">4</button>
+    <button class="num-btn" onclick="setNumber(5)">5</button>
+    <button class="num-btn" onclick="setNumber(6)">6</button>
+    <button class="num-btn" id="removeBtn" onclick="setNumber(0)">Clear</button>
+</div>
+
+<!-- Solve + Reset Buttons (Below number pad) -->
+<div class="actions">
+    <button id="solveBtn" onclick="solveSudoku()">Solve</button>
+    <button id="resetBtn" onclick="resetSudoku()">Reset</button>
+</div>
+<footer class="page-footer">
+    © 2025 Biswajit
+</footer>
+
+
+<script>
+    const grid = document.getElementById("grid");
+    let cells = [];
+    let selectedCell = null;
+
+    /* Create cells */
+    for (let i = 0; i < 36; i++) {
+        const inp = document.createElement("input");
+        inp.type = "text";
+        inp.maxLength = 1;
+        inp.className = "cell";
+
+        let r = Math.floor(i / 6);
+        let c = i % 6;
+
+        // Block borders (3×2)
+        if (r % 2 === 0) inp.classList.add("block-top");
+        if (c % 3 === 0) inp.classList.add("block-left");
+        if (c === 5) inp.classList.add("block-right");
+        if (r === 5) inp.classList.add("block-bottom");
+
+        inp.onclick = () => selectCell(inp);
+        inp.onfocus = () => selectCell(inp);
+
+        inp.oninput = () => {
+            if (!/[1-6]/.test(inp.value)) inp.value = "";
+        };
+
+        grid.appendChild(inp);
+        cells.push(inp);
+    }
+
+    function selectCell(cell) {
+        if (selectedCell) selectedCell.classList.remove("selected");
+        selectedCell = cell;
+        selectedCell.classList.add("selected");
+    }
+
+    function setNumber(num) {
+        if (!selectedCell) return;
+        selectedCell.value = num === 0 ? "" : num;
+    }
+
+    function getVal(r, c) {
+        return cells[r * 6 + c].value ? parseInt(cells[r * 6 + c].value) : 0;
+    }
+
+    function isValid(row, col, num) {
+        for (let c = 0; c < 6; c++)
+            if (getVal(row, c) === num) return false;
+
+        for (let r = 0; r < 6; r++)
+            if (getVal(r, col) === num) return false;
+
+        let sr = Math.floor(row / 2) * 2;
+        let sc = Math.floor(col / 3) * 3;
+
+        for (let r = 0; r < 2; r++)
+            for (let c = 0; c < 3; c++)
+                if (getVal(sr + r, sc + c) === num) return false;
+
+        return true;
+    }
+
+    function solve() {
+        for (let r = 0; r < 6; r++) {
+            for (let c = 0; c < 6; c++) {
+                if (getVal(r, c) === 0) {
+                    for (let num = 1; num <= 6; num++) {
+                        if (isValid(r, c, num)) {
+                            cells[r * 6 + c].value = num;
+                            if (solve()) return true;
+                            cells[r * 6 + c].value = "";
+                        }
+                    }
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    function solveSudoku() {
+        solve();
+    }
+
+    function resetSudoku() {
+        cells.forEach(c => {
+            c.value = "";
+            c.classList.remove("selected");
+        });
+        selectedCell = null;
+    }
+</script>
+
+</body>
+</html>
